@@ -18,7 +18,9 @@ The user does this part. macOS does not let a program give itself permissions.
 3. On this Mac run `tools/mac/build`. It builds `ui`, copies it and asks macOS for permission. The program to allow is
    **sshd-keygen-wrapper**: whatever starts over SSH counts as that one, so the permission stays when `ui` is built again.
    - macOS 27.3 or later: System Settings → Privacy & Security → System & App Protection Override → **+** → Recently
-     Requested → sshd-keygen-wrapper → Override System Protections, and allow each item it lists.
+     Requested → sshd-keygen-wrapper. Press **Override System Protections** on the left, not the blue **Choose Apps**,
+     which allows only the apps you pick. Press **OK** on each item it lists, then **Allow System & App Protection
+     Override**, and type the password of the VM's account.
    - Before that: turn on the switch of sshd-keygen-wrapper in Privacy & Security → Accessibility (macOS 27.0 to 27.2:
      Device Control and Data Access).
 
