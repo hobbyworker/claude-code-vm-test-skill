@@ -15,9 +15,13 @@ The user does this part. macOS does not let a program give itself permissions.
 1. System Settings → General → Sharing → **Remote Login** on. Then, on this Mac, add the VM to `~/.ssh/config` as
    `vm-mac` and copy a key over with `ssh-copy-id vm-mac`.
 2. System Settings → Lock Screen: never turn the display off, never ask for a password. A locked screen cannot be pressed.
-3. On this Mac run `tools/mac/build`. It builds `ui`, copies it and asks macOS for the **Accessibility** permission. In
-   the VM, turn on **sshd-keygen-wrapper**: programs started over SSH count as that one, so the permission stays when
-   `ui` is built again. Then `ssh vm-mac '~/vm-test/ui ask'` answers `allowed`.
+3. On this Mac run `tools/mac/build`. It builds `ui`, copies it and asks macOS for permission. The program to allow is
+   **sshd-keygen-wrapper**: whatever starts over SSH counts as that one, so the permission stays when `ui` is built again.
+   - macOS 27.3 or later: System Settings → Privacy & Security → System & App Protection Override → **+** → Recently
+     Requested → sshd-keygen-wrapper → Override System Protections, and allow each item it lists.
+   - Before that: turn on the switch of sshd-keygen-wrapper in Privacy & Security → Accessibility.
+
+   Then `ssh vm-mac '~/vm-test/ui ask'` answers `allowed`.
 4. For tests that type through an input method, such as Korean: System Settings → Keyboard → Input Sources, add it.
 
 ### Reading and pressing
