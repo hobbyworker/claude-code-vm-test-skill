@@ -19,7 +19,8 @@ The user does this part. macOS does not let a program give itself permissions.
    **sshd-keygen-wrapper**: whatever starts over SSH counts as that one, so the permission stays when `ui` is built again.
    - macOS 27.3 or later: System Settings → Privacy & Security → System & App Protection Override → **+** → Recently
      Requested → sshd-keygen-wrapper → Override System Protections, and allow each item it lists.
-   - Before that: turn on the switch of sshd-keygen-wrapper in Privacy & Security → Accessibility.
+   - Before that: turn on the switch of sshd-keygen-wrapper in Privacy & Security → Accessibility (macOS 27.0 to 27.2:
+     Device Control and Data Access).
 
    Then `ssh vm-mac '~/vm-test/ui ask'` answers `allowed`.
 4. For tests that type through an input method, such as Korean: System Settings → Keyboard → Input Sources, add it.

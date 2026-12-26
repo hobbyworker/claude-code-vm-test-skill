@@ -2,6 +2,7 @@
 name: vm-test
 description: Runs the app in a test VM, presses it like a user and reads what it shows, to check a bug that was just fixed, a feature, or the tests in docs/release-tests.md. Use when the user says "check it in the VM", "run the app and see" or "/vm-test", and when a change to what the app does is finished. Always do this before asking the user to try the app.
 argument-hint: "[what to check]"
+allowed-tools: Bash(ssh vm-mac *), Bash(rsync -a --delete * vm-mac:vm-test/apps/)
 ---
 
 # Test the app in a VM
