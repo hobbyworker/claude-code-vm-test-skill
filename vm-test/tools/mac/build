@@ -1,0 +1,10 @@
+#!/bin/bash
+# build [host] — builds ui.swift on this Mac and puts it in ~/vm-test on the macOS VM. The host is an SSH name, vm-mac unless given.
+set -euo pipefail
+cd "$(dirname "$0")"
+host=${1:-vm-mac}
+swiftc -O -target arm64-apple-macos15 ui.swift -o .build-ui
+ssh "$host" 'mkdir -p ~/vm-test'
+scp -q .build-ui "$host:vm-test/ui"
+rm .build-ui
+ssh "$host" '~/vm-test/ui ask'

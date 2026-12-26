@@ -1,0 +1,13 @@
+#!/bin/bash
+# install — links the skill into ~/.claude/skills, so that Claude Code has /vm-test in every folder.
+set -euo pipefail
+skill=$(cd "$(dirname "$0")" && pwd)/vm-test
+link=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/vm-test
+if [ -e "$link" ] || [ -L "$link" ]; then
+    [ "$(readlink "$link")" = "$skill" ] && echo "already installed: $link" && exit
+    echo "left alone, there is another vm-test: $link" >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$link")"
+ln -s "$skill" "$link"
+echo "installed: $link"
