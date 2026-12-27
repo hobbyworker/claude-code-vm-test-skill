@@ -4,8 +4,10 @@
 set -euo pipefail
 cd "$1"
 name=$(basename "$PWD") host=${2:-vm-win}
-ssh "$host" "mkdir vm-test\\incoming\\$name" >/dev/null 2>&1 || true
-COPYFILE_DISABLE=1 tar --exclude .git --exclude bin --exclude obj -cf - . | ssh "$host" "cmd /c tar -xf - -C vm-test\\incoming\\$name"
-# robocopy answers 8 or more when something went wrong, and 1 when it copied something
-ssh "$host" "cmd /c \"robocopy vm-test\\incoming\\$name vm-test\\apps\\$name /MIR /XD bin obj /NJH /NJS /NDL /NFL & if errorlevel 8 (exit 1) else rmdir /s /q vm-test\\incoming\"" >/dev/null
+ssh "$host" "cmd /c \"rmdir /s /q vm-test\\incoming 2>nul & mkdir vm-test\\incoming\\$name\""
+COPYFILE_DISABLE=1 tar --exclude .git --exclude .claude --exclude bin --exclude obj -cf - . |
+    ssh "$host" "cmd /c tar -xf - -C vm-test\\incoming\\$name"
+# robocopy answers 8 or more when something went wrong. Without /R it tries a file it cannot copy a million times.
+ssh "$host" "cmd /c \"robocopy vm-test\\incoming\\$name vm-test\\apps\\$name /MIR /XD bin obj /R:2 /W:1 /NJH /NJS /NDL /NFL & if errorlevel 8 (exit 1) else exit 0\"" |
+    LC_ALL=C awk '/0x/'  # only the errors, whatever the language of Windows
 echo "sent: vm-test\\apps\\$name"

@@ -65,7 +65,7 @@ static partial class Desktop
         var processes = Process.GetProcessesByName(app).Select(p => p.Id).ToHashSet();
         if (processes.Count == 0) throw new Refused($"not running: {app}");
         var windows = Automation.GetDesktop().FindAllChildren().Where(w => processes.Contains(w.Properties.ProcessId.ValueOrDefault)).ToArray();
-        return windows.Length > 0 ? windows : throw new Refused($"no window yet: {app}");
+        return windows.Length > 0 ? windows : throw new Refused($"no window on the desktop: {app}. Programs have to be started with ui run.");
     }
 
     static IEnumerable<(AutomationElement Element, int Depth)> Walk(AutomationElement element, int depth = 0, int limit = 40)

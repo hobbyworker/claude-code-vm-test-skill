@@ -1,0 +1,15 @@
+# Release tests
+
+Done in the Windows VM with `/vm-test`. Each test says how, and what must be read afterwards. `ui` is `vm-test\ui` in the VM,
+and the app is `TodoWinUISQLite`. No server is running.
+
+| # | Test | How | Must be read | Last result |
+|---|---|---|---|---|
+| 1 | Opens without a server | `run` the app | The window `To-dos`, and `Not synced: the server cannot be reached.` | |
+| 2 | Add with the button | `set` a title in `New to-do`, `press` `Add` | The title in the list, the field empty | |
+| 3 | Type in Korean and press Enter | `front`, `click` the field, `input on`, keys `g k s r m f`, then `enter` once | `한글` once in the list, the field empty | |
+| 4 | An empty title is refused | One space in `New to-do`, `press` `Add` | `Write a title of 1 to 200 characters.`, and the list as before | |
+| 5 | Mark as done | `press` `Mark as done` of a row | That row has `Mark as not done` | |
+| 6 | Rename | `press` `Rename` of a row, `set` the field of the dialog, `press` `Save` | The new title, not the old one | |
+| 7 | Delete | `press` `Delete` of a row | The title is gone, the others are there | |
+| 8 | Still there after a restart | Quit with Alt+F4, `run` again | The same titles, and the same ones done | |

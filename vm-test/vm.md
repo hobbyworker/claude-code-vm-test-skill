@@ -5,6 +5,7 @@ What the skill needs to know about each VM. Change the names here and in `SKILL.
 | VM | SSH name | Folder in the VM |
 |---|---|---|
 | macOS | `vm-mac` | `~/vm-test`: `ui` and `apps/` |
+| Windows | `vm-win` | `vm-test` in the user's folder, where SSH starts: `ui.exe` and `apps\` |
 
 ## macOS
 
@@ -46,3 +47,52 @@ The user does this part. macOS does not let a program give itself permissions.
 - Quit with `ui key <app> q cmd` when the app must save, or `pkill -x <program>`. `open` on an app that is running only
   brings it forward: quit the old one first or you test the old build.
 - An environment variable goes in with `open --env NAME=value <path>.app`.
+
+## Windows
+
+### Once, on the VM's own screen
+
+The user does this part, up to the key. The VM needs Windows 11 24H2 or later.
+
+1. In a PowerShell that runs as administrator, install the SSH server and let this Mac in. The rule that comes with the
+   server answers on private networks only, and Windows takes the network of a VM for a public one.
+
+   ```powershell
+   Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+   Set-Service sshd -StartupType Automatic
+   Start-Service sshd
+   Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any -RemoteAddress LocalSubnet
+   ```
+2. Add the VM to `~/.ssh/config` on this Mac as `vm-win`. The public key of an administrator, which the first account is,
+   goes into `C:\ProgramData\ssh\administrators_authorized_keys`, not into the user's folder. SSH ignores that file while
+   anyone but the administrators and the system can open it. The two numbers mean them, whatever the language of Windows:
+
+   ```powershell
+   icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant '*S-1-5-32-544:F' '*S-1-5-18:F'
+   ```
+3. Settings → System → Power: never turn the screen off, never sleep. After every restart somebody has to sign in.
+   Without a signed-in user there is no desktop to press.
+4. The .NET 10 SDK: `winget install Microsoft.DotNet.SDK.10`, then `Restart-Service sshd` so that SSH finds it.
+5. On this Mac run `tools/windows/build`. It builds `ui.exe` in the VM and answers with the window in front.
+
+### Building and starting
+
+- After `send`, the app's folder is `vm-test\apps\<folder name>`. Build it over SSH, with `x64` instead of `ARM64` on an
+  Intel or AMD VM: `ssh vm-win 'dotnet build vm-test\apps\<folder>\<project> -p:Platform=ARM64 -v quiet'`.
+- **Start it with `ui run <path>.exe`, never with SSH alone.** What SSH starts has no desktop: a WinUI app stops at once,
+  others stay alive without a window.
+- Quit it with `ui key <app> f4 alt`, before a build too: Windows does not replace the file of a running program.
+
+### Reading and pressing
+
+- `ui` is the same as on macOS, and `<app>` is the name of the program without `.exe`. It passes the command to an agent
+  on the desktop and starts that agent itself. `nobody is signed in` means that the user has to sign in on the VM's screen.
+- Quote the whole command with `'` and words with a space inside it with `"`. One connection can carry several commands:
+  `ssh vm-win 'vm-test\ui press App Add; vm-test\ui texts App'`.
+- **The same words are often there twice**: a row of a list and the text in it, one button per row. `find` numbers them, and
+  the type at the end chooses: `ui find App "Buy milk" Text`.
+- **When a dialog is open, its elements come first.** The field of the dialog is `@1`, the one behind it `@2`.
+- **`press` and `set` work in the background.** `click`, `menu` and `key` go to the window in front. Bring the app there with
+  `ui front <app>`.
+- **To test typing, send keys with `key`**, one at a time. For Korean and other input methods: `click` the field, then
+  `ui input on`. A new window starts with it off. Afterwards `ui input off`.
