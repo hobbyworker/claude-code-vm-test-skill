@@ -128,8 +128,9 @@ The user does this part. The names are those of GNOME's Settings.
   rsync -a --delete --exclude .venv --exclude __pycache__ <app folder> vm-linux:vm-test/apps/
   ssh vm-linux 'cd vm-test/apps/<folder> && python3 -m venv --system-site-packages .venv && .venv/bin/pip install -q -e .'
   ```
-- **Start it with `ui run <program>`, never with SSH alone.** What SSH starts does not know the desktop. `ui run` waits for
-  the window and says what the program printed when there is none. `<app>` is the name of the file that was run.
+- **Start it with `ui run <program>`.** With SSH alone an app for X11 finds no display, and a Qt app cannot be read. `ui run`
+  also waits for the window and says what the program printed when there is none. `<app>` is the name of the file that
+  was run.
 - An environment variable goes in with `ui run NAME=value <program>`.
 - Quit it with `ui key <app> f4 alt` when the app must save, or `ui stop <app>`.
 

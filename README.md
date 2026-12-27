@@ -49,7 +49,7 @@ To-dos
 
 On Windows it is `ssh vm-win 'vm-test\ui find TodoWinUISQLite "New to-do"'`, on Linux
 `ssh vm-linux 'vm-test/ui find todo-gtk-sqlite "New to-do"'`, with the same commands. Programs are started with `ui run` on
-those two: what SSH starts by itself does not reach the desktop.
+those two: it brings them to the desktop that SSH is not part of.
 
 ## License
 
