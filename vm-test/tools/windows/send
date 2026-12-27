@@ -1,0 +1,11 @@
+#!/bin/bash
+# send <folder> [host] — makes vm-test\apps\<folder name> in the Windows VM the same as this source folder. What was built there
+# (bin, obj) stays, so the next build only does what changed.
+set -euo pipefail
+cd "$1"
+name=$(basename "$PWD") host=${2:-vm-win}
+ssh "$host" "mkdir vm-test\\incoming\\$name" >/dev/null 2>&1 || true
+COPYFILE_DISABLE=1 tar --exclude .git --exclude bin --exclude obj -cf - . | ssh "$host" "cmd /c tar -xf - -C vm-test\\incoming\\$name"
+# robocopy answers 8 or more when something went wrong, and 1 when it copied something
+ssh "$host" "cmd /c \"robocopy vm-test\\incoming\\$name vm-test\\apps\\$name /MIR /XD bin obj /NJH /NJS /NDL /NFL & if errorlevel 8 (exit 1) else rmdir /s /q vm-test\\incoming\"" >/dev/null
+echo "sent: vm-test\\apps\\$name"

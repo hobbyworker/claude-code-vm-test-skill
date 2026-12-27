@@ -1,0 +1,12 @@
+#!/bin/bash
+# build [host] — builds ui.exe on the Windows VM, in the folder vm-test of its user. The host is an SSH name, vm-win unless
+# given. This Mac needs no .NET, the VM needs the .NET 10 SDK.
+set -euo pipefail
+cd "$(dirname "$0")"
+host=${1:-vm-win}
+ssh "$host" 'vm-test\ui quit' >/dev/null 2>&1 || true  # a running program cannot be replaced
+ssh "$host" 'mkdir vm-test\src' >/dev/null 2>&1 || true
+scp -q ui.csproj app.manifest ./*.cs "$host:vm-test/src/"
+ssh "$host" 'dotnet publish vm-test\src -o vm-test\src\out --use-current-runtime -nologo -v quiet'
+ssh "$host" 'copy vm-test\src\out\ui.exe vm-test' >/dev/null
+ssh "$host" 'vm-test\ui front'
