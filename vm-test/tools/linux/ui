@@ -1,0 +1,328 @@
+#!/usr/bin/python3
+"""ui — reads what a Linux app shows and presses it, for tests that run over SSH. For GNOME.
+
+  ui run   [NAME=value] <program> [arguments]
+  ui stop  <app>                            stop what ui run started
+  ui windows                                the windows, with "front" on the one that has the keyboard
+  ui front <app>                            bring its window forward
+  ui tree  <app> [depth]                    what the app shows, as a tree
+  ui texts <app>                            only the words in its windows
+  ui find  <app> <text> [role]              the elements with this text, numbered
+  ui press <app> <text[@n]> [role]          press the first one, or the nth
+  ui set   <app> <text[@n]> [value] [role]  write a value into it, or empty it
+  ui key   <app> <key> [ctrl] [shift] [alt] [super]
+  ui input [source]                         the input sources, the one in use first, or switch to one
+  ui shot  <file>                           a picture of the screen
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import warnings
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Atspi, Gdk, Gio, GLib  # noqa: E402
+
+warnings.simplefilter("ignore", DeprecationWarning)  # get_action_name, which has no other name in Python
+
+
+BUS = Gio.bus_get_sync(Gio.BusType.SESSION)  # GNOME ends what was started over it when it is closed
+
+
+class Refused(Exception):
+    """What cannot be done, said to whoever asked."""
+
+
+# ---- Reading, over the accessibility bus
+
+
+class Element:
+    """What an element said when it was read. The app may draw its window anew at any time."""
+
+    def __init__(self, node, depth=0):
+        self.node, self.depth, self.role = node, depth, node.get_role_name()
+        self.name, text = node.get_name(), node.get_text_iface()
+        self.value = Atspi.Text.get_text(text, 0, Atspi.Text.get_character_count(text)) if text else ""
+        self.editable = node.get_editable_text_iface()
+        self.states = {name for name in STATES if node.get_state_set().contains(getattr(Atspi.StateType, name))}
+        named = {"name": self.name, "value": self.value, "description": node.get_description()}
+        # The words it can be found by, with the name each is printed under
+        self.words = {name: text for name, text in named.items() if text and (name == "name" or text != self.name)}
+
+    def __str__(self):
+        parts = [self.role] + [f'{name} "{text}"' for name, text in self.words.items()]
+        parts += [word for state, word in STATES.items() if word and (state in self.states) != (state == "SENSITIVE")]
+        return "  ".join(parts)
+
+
+STATES = {"CHECKED": "checked", "SELECTED": "selected", "FOCUSED": "focused", "ACTIVE": "front",
+          "SENSITIVE": "disabled", "VISIBLE": ""}
+
+
+def children(node):
+    return filter(None, (node.get_child_at_index(index) for index in range(node.get_child_count())))
+
+
+def walk(node, depth=0, limit=40):
+    """Every element below this one, top to bottom. Left out: boxes that only arrange, and the label inside a button."""
+    element = Element(node, depth)
+    speaks = bool(element.words) or element.role not in ("panel", "grouping", "filler", "scroll pane")
+    if "VISIBLE" not in element.states:
+        return
+    if speaks:
+        yield element
+    if depth < limit:
+        for child in children(node):
+            if not (child.get_role_name() == "label" and child.get_name() == element.name):
+                yield from walk(child, depth + speaks, limit)
+
+
+def steady(read):
+    """Reading does no harm, so when an element goes away in the middle of it, it starts over."""
+    for _ in range(20):
+        try:
+            return read()
+        except GLib.Error as error:
+            problem = error
+            time.sleep(0.1)
+    raise problem
+
+
+def windows():
+    """The windows of every program but GNOME itself. A program has the name of the file that was run."""
+    return steady(lambda: [(app.get_name(), window, Element(window)) for app in children(Atspi.get_desktop(0))
+                           if app.get_name() not in ("", "gnome-shell") for window in children(app)])
+
+
+def windows_of(name):
+    found = [window for app, window, _ in windows() if app == name]
+    if not found:
+        raise Refused(f"no window: {name}. There are: {', '.join(dict.fromkeys(app for app, *_ in windows())) or 'none'}")
+    return found
+
+
+def elements(name, limit=40):
+    return steady(lambda: [element for window in windows_of(name) for element in walk(window, 0, limit)])
+
+
+def texts(name):
+    return [element.value if element.editable else element.name for element in elements(name)
+            if element.editable or element.role in ("label", "static", "heading")]
+
+
+def find(name, wanted, role=None):
+    """The elements whose words are exactly this text. When there are none, the ones that contain it."""
+    every = [element for element in elements(name) if role in (None, element.role)]
+    exact = [element for element in every if wanted in element.words.values()]
+    return exact or [element for element in every if any(wanted in text for text in element.words.values())]
+
+
+def pick(name, wanted, role=None):
+    """The element that "text" or "text@2" means."""
+    wanted, number = re.fullmatch(r"(.+?)(?:@(\d+))?", wanted, re.DOTALL).groups()
+    found, number = find(name, wanted, role), int(number or 1)
+    if not 1 <= number <= len(found):
+        raise Refused(f"not found: {wanted} ({len(found)} with this text)")
+    return found[number - 1]
+
+
+# ---- Pressing
+
+
+def press(element):
+    """An element lists what it can do. A label can copy itself, for one, and that is not a press."""
+    action = element.node.get_action_iface()
+    for index in range(Atspi.Action.get_n_actions(action) if action else 0):
+        if Atspi.Action.get_action_name(action, index).lower() in ("click", "press", "toggle"):
+            Atspi.Action.do_action(action, index)
+            time.sleep(0.3)  # GTK 4 shows the button going down first, and clicks a quarter of a second later
+            return f"pressed {element}"
+    raise Refused(f"cannot be pressed: {element}")
+
+
+def write(element, text):
+    if not element.editable:
+        raise Refused(f"cannot write: {element}")
+    Atspi.EditableText.set_text_contents(element.editable, text)
+    return f"set {steady(lambda: Element(element.node))}"
+
+
+# ---- Keys and pictures, over what GNOME has for remote desktops
+
+
+def mutter(part, path, interface, method, *arguments):
+    """Calls GNOME's window manager on the session bus."""
+    signature, values = arguments or ("()", ())
+    name = f"org.gnome.Mutter.{part}"
+    return BUS.call_sync(name, path, name + interface, method, GLib.Variant(signature, values), None,
+                         Gio.DBusCallFlags.NONE, -1, None).unpack()
+
+
+def send(keys):
+    """Keys go down in this order and up again at the end. A key that is there twice is tapped."""
+    path, = mutter("RemoteDesktop", "/org/gnome/Mutter/RemoteDesktop", "", "CreateSession")
+    session = ("RemoteDesktop", path, ".Session")
+
+    def turn(key, down):
+        mutter(*session, "NotifyKeyboardKeysym", "(ub)", (key, down))
+        time.sleep(0.03)
+
+    mutter(*session, "Start")
+    time.sleep(0.2)
+    held = []
+    for key in keys:
+        if key in held:
+            turn(key, False)
+        else:
+            held.append(key)
+        turn(key, True)
+    for key in reversed(held):
+        turn(key, False)
+    time.sleep(0.2)
+    mutter(*session, "Stop")
+
+
+def key_code(name):
+    """GTK's names of the keys, in any case: return, tab, escape, backspace, delete, left, f4, hangul, a, 7."""
+    names = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L", "super": "Super_L",
+             "enter": "Return", "esc": "Escape", "backspace": "BackSpace"}
+    for candidate in (names.get(name.lower(), name), name.title()):
+        if (code := Gdk.keyval_from_name(candidate)) != Gdk.KEY_VoidSymbol:
+            return code
+    raise Refused(f"unknown key: {name}")
+
+
+def in_front(name):
+    windows_of(name)
+    return any(app == name and "ACTIVE" in window.states for app, _, window in windows())
+
+
+def key(name, wanted, *modifiers):
+    """The keyboard reaches whatever is in front, so nothing is sent unless that is the app under test."""
+    codes = [key_code(each) for each in (*modifiers, wanted)]
+    if not in_front(name):
+        raise Refused(f"not in front: {name}. Bring it forward with ui front {name}.")
+    send(codes)
+    return f"sent {' '.join((wanted, *modifiers))}"
+
+
+def front(name):
+    """Wayland has no call for this, so it goes through the windows with Alt+Esc like a user."""
+    for _ in range(len(windows()) + 1):
+        if in_front(name):
+            return f"{name} is in front"
+        send([key_code("alt"), key_code("escape")])
+        time.sleep(0.3)
+    raise Refused(f"does not come to the front: {name}")
+
+
+def sources():
+    settings = Gio.Settings.new("org.gnome.desktop.input-sources")
+    recent, every = (settings.get_value(name).unpack() for name in ("mru-sources", "sources"))
+    return [name for _, name in dict.fromkeys(recent + every)]
+
+
+def use_source(wanted):
+    """Super+Space goes through the sources, the last used first."""
+    if wanted not in sources():
+        raise Refused(f"no such input source: {wanted}. There are: {', '.join(sources())}")
+    if taps := sources().index(wanted):
+        send([key_code("super")] + [key_code("space")] * taps)
+        time.sleep(0.3)
+    return " ".join(sources())
+
+
+def shot(file):
+    """GNOME refuses screenshots to programs it does not know, but it shares the screen. One frame of that is a picture."""
+    path, = mutter("ScreenCast", "/org/gnome/Mutter/ScreenCast", "", "CreateSession", "(a{sv})", ({},))
+    stream, = mutter("ScreenCast", path, ".Session", "RecordMonitor", "(sa{sv})", ("", {}))
+    loop, nodes = GLib.MainLoop(), []
+    BUS.signal_subscribe(
+        "org.gnome.Mutter.ScreenCast", None, "PipeWireStreamAdded", stream, None, Gio.DBusSignalFlags.NONE,
+        lambda *signal: (nodes.append(signal[5].unpack()[0]), loop.quit()))
+    mutter("ScreenCast", path, ".Session", "Start")
+    GLib.timeout_add_seconds(5, loop.quit)
+    loop.run()
+    if not nodes:
+        raise Refused("GNOME does not share the screen")
+    subprocess.run(["gst-launch-1.0", "--quiet", "pipewiresrc", f"path={nodes[0]}", "num-buffers=1", "!", "videoconvert",
+                    "!", "pngenc", "!", "filesink", f"location={file}"], check=True, timeout=30)
+    return f"saved {file}"
+
+
+# ---- Programs
+
+
+def run(program, *arguments, variables=("QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1",)):
+    """A unit of the user's systemd gets everything the desktop has, and it stays when SSH leaves.
+    Without that variable a Qt app does not show up on the accessibility bus."""
+    if "=" in program and arguments:
+        return run(*arguments, variables=(*variables, program))
+    program, name = shutil.which(program) or os.path.abspath(program), os.path.basename(program)
+    unit = f"vm-test-{name}"
+    started = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}", "--property=KillMode=process",
+                              *(f"--setenv={each}" for each in variables), "--", program, *arguments],
+                             capture_output=True, text=True)
+    if started.returncode:
+        raise Refused(started.stderr.strip())
+    for _ in range(100):
+        time.sleep(0.1)
+        if any(app == name for app, *_ in windows()):
+            return f"started {name}, its window is open"
+        if subprocess.run(["systemctl", "--user", "--quiet", "is-active", unit]).returncode:
+            break
+    log = subprocess.run(["journalctl", "--user", f"--unit={unit}", "--lines=20", "--output=cat"], capture_output=True, text=True)
+    raise Refused(f"no window: {name}\n{log.stdout.strip()}")
+
+
+def stop(name):
+    stopped = subprocess.run(["systemctl", "--user", "stop", f"vm-test-{name}"], capture_output=True, text=True)
+    if stopped.returncode:
+        raise Refused(stopped.stderr.strip())
+    return f"stopped {name}"
+
+
+def main(*command):
+    match command:
+        case "run", program, *rest:
+            return run(program, *rest)
+        case "stop", name:
+            return stop(name)
+        case ("windows",):
+            return "\n".join(f"{app}  {window}" for app, _, window in windows())
+        case "front", name:
+            return front(name)
+        case "tree", name, *depth:
+            return "\n".join("  " * element.depth + str(element) for element in elements(name, *map(int, depth)))
+        case "texts", name:
+            return "\n".join(filter(None, texts(name)))
+        case "find", name, wanted, *role:
+            if found := find(name, wanted, *role):
+                return "\n".join(f"@{number} {element}" for number, element in enumerate(found, 1))
+            raise Refused(f"not found: {wanted}")
+        case "press", name, wanted, *role:
+            return press(pick(name, wanted, *role))
+        case "set", name, wanted, *rest:
+            text, *role = rest or [""]
+            return write(pick(name, wanted, *role), text)
+        case "key", name, wanted, *modifiers:
+            return key(name, wanted, *modifiers)
+        case ("input",):
+            return " ".join(sources())
+        case "input", source:
+            return use_source(source)
+        case "shot", file:
+            return shot(file)
+    raise Refused(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        print(main(*sys.argv[1:]))
+    except (Refused, GLib.Error) as error:
+        sys.exit(str(error))

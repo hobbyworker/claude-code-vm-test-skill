@@ -6,6 +6,7 @@ What the skill needs to know about each VM. Change the names here and in `SKILL.
 |---|---|---|
 | macOS | `vm-mac` | `~/vm-test`: `ui` and `apps/` |
 | Windows | `vm-win` | `vm-test` in the user's folder, where SSH starts: `ui.exe` and `apps\` |
+| Linux | `vm-linux` | `vm-test` in the user's folder, where SSH starts: `ui` and `apps/` |
 
 ## macOS
 
@@ -103,3 +104,45 @@ The user does this part, up to the key. The VM needs Windows 11 24H2 or later.
 - **To test typing, send keys with `key`**, one at a time. For Korean and other input methods: `click` the field, then
   `ui input on`. A new window starts with it off. Afterwards `click` the field again and `ui input off`: every field
   remembers its own.
+
+## Linux
+
+For GNOME. It was tried on Fedora Workstation 45, which comes with everything `ui` needs.
+
+### Once, on the VM's own screen
+
+The user does this part. The names are those of GNOME's Settings.
+
+1. System → **Secure Shell** on. Then, on this Mac, add the VM to `~/.ssh/config` as `vm-linux` and copy a key over with
+   `ssh-copy-id vm-linux`.
+2. Privacy & Security → Screen Lock: Blank Screen Delay to never, Automatic Screen Lock off. Power: Automatic Suspend off.
+3. System → Users → Automatic Login on. Without a signed-in user there is no desktop to press.
+4. For tests that type through an input method, such as Korean: Keyboard → Input Sources, add it.
+5. On this Mac run `tools/linux/copy`. It copies `ui` and answers with the input sources. There is no permission to give.
+
+### Copying and starting
+
+- Copy the source without what was made from it on this Mac, and make that in the VM. For an app in Python:
+
+  ```sh
+  rsync -a --delete --exclude .venv --exclude __pycache__ <app folder> vm-linux:vm-test/apps/
+  ssh vm-linux 'cd vm-test/apps/<folder> && python3 -m venv --system-site-packages .venv && .venv/bin/pip install -q -e .'
+  ```
+- **Start it with `ui run <program>`, never with SSH alone.** What SSH starts does not know the desktop. `ui run` waits for
+  the window and says what the program printed when there is none. `<app>` is the name of the file that was run.
+- An environment variable goes in with `ui run NAME=value <program>`.
+- Quit it with `ui key <app> f4 alt` when the app must save, or `ui stop <app>`.
+
+### Reading and pressing
+
+- `ui` is the same as on macOS, without `click` and `menu`: on Wayland no program knows where on the screen a window is.
+- **The same words are often there twice**: a row of a list and the label in it, one button per row. `find` numbers them, and
+  the role at the end chooses: `ui find <app> "Buy milk" label`.
+- **When a dialog is open, its elements come last.** The field behind it is `@1`, the one of the dialog `@2`. The elements
+  behind it can still be pressed, though a user could not: close the dialog first.
+- **Being read is not being seen.** Rows that are scrolled out of view are read like the others. To see what a user sees,
+  `ui shot vm-test/shot.png`, copy it here with `scp` and look at it. Delete it afterwards.
+- `press` and `set` work in the background. `key` goes to the window in front. Bring the app there with `ui front <app>`.
+- **To move to a field, send `tab`**, or `tab shift` to go back, until `ui find` shows the field as `focused`.
+- **To test typing, send keys with `key`**, one at a time. For Korean: `ui input hangul`, then `ui key <app> hangul` once,
+  since the source always starts with English letters. Afterwards switch back with `ui input us`.

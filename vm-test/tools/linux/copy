@@ -1,0 +1,9 @@
+#!/bin/bash
+# copy [host] — puts ui into the folder vm-test of the user of the Linux VM. The host is an SSH name, vm-linux unless given.
+# There is nothing to build: ui is a Python script, and it needs only what Fedora Workstation comes with.
+set -euo pipefail
+cd "$(dirname "$0")"
+host=${1:-vm-linux}
+ssh "$host" mkdir -p vm-test/apps
+scp -q ui "$host:vm-test/"
+ssh "$host" vm-test/ui input
