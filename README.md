@@ -11,15 +11,19 @@ skill it does that part too, in a VM, so the mouse and the keyboard of your own 
 | [`vm-test/SKILL.md`](vm-test/SKILL.md) | The skill: the steps, and the rules for judging a test |
 | [`vm-test/vm.md`](vm-test/vm.md) | The VMs: what to set up once, and what goes wrong when pressing |
 | [`vm-test/tools/mac/`](vm-test/tools/mac) | `ui`, one Swift file that reads and presses any Mac app through the Accessibility API |
-| [`tests/`](tests) | An example test list, for the [macOS to-do app](https://github.com/hobbyworker/clean-architecture-examples/tree/main/macos-swiftui-mvvm-swiftdata) |
+| [`vm-test/tools/windows/`](vm-test/tools/windows) | The same `ui` for Windows, in C# through UI Automation: SSH passes the command on, an agent on the desktop does it |
+| [`tests/`](tests) | Example test lists, for the to-do apps for [macOS](https://github.com/hobbyworker/clean-architecture-examples/tree/main/macos-swiftui-mvvm-swiftdata) and [Windows](https://github.com/hobbyworker/clean-architecture-examples/tree/main/windows-winui-mvvm-sqlite) |
 | [`install`](install) | Links `vm-test/` into `~/.claude/skills` |
 
 ## Use it
 
-You need a Mac with Xcode's command line tools, Claude Code, and a macOS 15 or later VM you can reach with SSH.
+You need a Mac with Claude Code and a VM you can reach with SSH, one for each system you test on:
 
-1. Set the VM up once: [`vm-test/vm.md`](vm-test/vm.md). Its SSH name is `vm-mac` here.
-2. `vm-test/tools/mac/build`, and allow what the VM asks.
+- macOS 15 or later. The Mac needs Xcode's command line tools.
+- Windows 11 24H2 or later, with the .NET 10 SDK in the VM. The Mac needs nothing.
+
+1. Set the VM up once: [`vm-test/vm.md`](vm-test/vm.md). The SSH names are `vm-mac` and `vm-win` here.
+2. `vm-test/tools/mac/build`, and allow what the VM asks, or `vm-test/tools/windows/build`.
 3. `./install`
 4. In your app's folder, in Claude Code: `/vm-test the bug I just fixed`
 
@@ -40,6 +44,9 @@ Buy milk
 Not synced: the server cannot be reached. Changes stay on this device until it can.
 To-dos
 ```
+
+On Windows it is `ssh vm-win 'vm-test\ui find TodoWinUISQLite "New to-do"'`, with the same commands. Programs are started
+with `ui run` there: what SSH starts by itself has no desktop.
 
 ## License
 

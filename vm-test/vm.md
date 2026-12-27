@@ -64,8 +64,10 @@ The user does this part, up to the key. The VM needs Windows 11 24H2 or later.
    Set-NetFirewallRule -Name OpenSSH-Server-In-TCP -Profile Any -RemoteAddress LocalSubnet
    ```
 2. Add the VM to `~/.ssh/config` on this Mac as `vm-win`. The public key of an administrator, which the first account is,
-   goes into `C:\ProgramData\ssh\administrators_authorized_keys`, not into the user's folder. SSH ignores that file while
-   anyone but the administrators and the system can open it. The two numbers mean them, whatever the language of Windows:
+   goes into `C:\ProgramData\ssh\administrators_authorized_keys`, not into the user's folder. From this Mac, with the
+   password of the account this once: `scp ~/.ssh/<key>.pub vm-win:C:/ProgramData/ssh/administrators_authorized_keys`.
+   SSH ignores that file while anyone but the administrators and the system can open it, so close it in the VM. The two
+   numbers mean them, whatever the language of Windows:
 
    ```powershell
    icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant '*S-1-5-32-544:F' '*S-1-5-18:F'
@@ -91,8 +93,11 @@ The user does this part, up to the key. The VM needs Windows 11 24H2 or later.
   `ssh vm-win 'vm-test\ui press App Add; vm-test\ui texts App'`.
 - **The same words are often there twice**: a row of a list and the text in it, one button per row. `find` numbers them, and
   the type at the end chooses: `ui find App "Buy milk" Text`.
+- **A long list has only the rows near the visible ones.** For the others `not found` proves nothing: `click` a row, send
+  `ui key <app> end` (or `next`, a page down), and read again.
 - **When a dialog is open, its elements come first.** The field of the dialog is `@1`, the one behind it `@2`.
 - **`press` and `set` work in the background.** `click`, `menu` and `key` go to the window in front. Bring the app there with
   `ui front <app>`.
 - **To test typing, send keys with `key`**, one at a time. For Korean and other input methods: `click` the field, then
-  `ui input on`. A new window starts with it off. Afterwards `ui input off`.
+  `ui input on`. A new window starts with it off. Afterwards `click` the field again and `ui input off`: every field
+  remembers its own.

@@ -181,11 +181,12 @@ static partial class Desktop
         return $"sent {string.Join(' ', modifiers.Prepend(key))}";
     }
 
-    /// Windows' own names of the keys: enter, tab, esc, back, delete, left, f4, hangul, a, 7.
+    /// Windows' own names of the keys: enter, tab, esc, delete, left, f4, hangul, a, 7.
     static VirtualKeyShort KeyCode(string name) => name switch
     {
         "ctrl" => VirtualKeyShort.CONTROL,
         "win" => VirtualKeyShort.LWIN,
+        "backspace" => VirtualKeyShort.BACK,
         _ when Enum.TryParse<VirtualKeyShort>("KEY_" + name, ignoreCase: true, out var letter) => letter,
         _ when !char.IsDigit(name[0]) && Enum.TryParse<VirtualKeyShort>(name, ignoreCase: true, out var other) => other,
         _ => throw new Refused($"unknown key: {name}"),
