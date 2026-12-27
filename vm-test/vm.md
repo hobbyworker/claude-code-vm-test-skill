@@ -91,6 +91,8 @@ The user does this part, up to the key. The VM needs Windows 11 24H2 or later.
   on the desktop and starts that agent itself. `nobody is signed in` means that the user has to sign in on the VM's screen.
 - Quote the whole command with `'` and words with a space inside it with `"`. One connection can carry several commands:
   `ssh vm-win 'vm-test\ui press App Add; vm-test\ui texts App'`.
+- When PowerShell itself reads what `ui` says, into a variable or through a pipe, start the command with
+  `[Console]::OutputEncoding = [Text.Encoding]::UTF8;`. Otherwise every letter that is not English arrives broken.
 - **The same words are often there twice**: a row of a list and the text in it, one button per row. `find` numbers them, and
   the type at the end chooses: `ui find App "Buy milk" Text`.
 - **A long list has only the rows near the visible ones.** For the others `not found` proves nothing: `click` a row, send
